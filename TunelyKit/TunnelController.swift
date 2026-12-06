@@ -67,6 +67,23 @@ enum ProviderKey {
     static let onDemandWanted = "onDemandWanted"
 }
 
+/// Sérialise les écritures (création, suppression, synchronisation) : sans cela, une synchronisation
+/// iCloud lancée pendant un import voyait la copie iCloud sans le tunnel local et en recréait un doublon.
+actor TunnelWriteLock {
+    static let shared = TunnelWriteLock()
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func run<T>(_ body: () async throws -> T) async rethrows -> T {
+        if busy { await withCheckedContinuation { waiters.append($0) } }
+        busy = true
+        defer {
+            if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
+        }
+        return try await body()
+    }
+}
+
 extension NETunnelProviderProtocol {
     /// Identifiant Tunely du tunnel, lisible aussi depuis l'extension de tunnel.
     public var tunnelID: UUID? {
@@ -269,6 +286,15 @@ public enum TunnelController {
                             id requestedID: UUID? = nil,
                             modifiedAt: Date = Date(),
                             fromICloud: Bool = false) async throws -> NETunnelProviderManager {
+        try await TunnelWriteLock.shared.run {
+            try await saveUnlocked(payload, name: name, existing: existing, id: requestedID,
+                                   modifiedAt: modifiedAt, fromICloud: fromICloud)
+        }
+    }
+
+    private static func saveUnlocked(_ payload: TunnelPayload, name: String,
+                                     existing: NETunnelProviderManager?, id requestedID: UUID?,
+                                     modifiedAt: Date, fromICloud: Bool) async throws -> NETunnelProviderManager {
         let manager = existing ?? NETunnelProviderManager()
         let id = existing?.tunnelID ?? requestedID ?? UUID()
         let proto = (existing?.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()
@@ -390,6 +416,10 @@ public enum TunnelController {
     }
 
     public static func remove(_ manager: NETunnelProviderManager, propagateToICloud: Bool = true) async throws {
+        try await TunnelWriteLock.shared.run { try await removeUnlocked(manager, propagateToICloud: propagateToICloud) }
+    }
+
+    private static func removeUnlocked(_ manager: NETunnelProviderManager, propagateToICloud: Bool) async throws {
         let id = manager.tunnelID
         // La suppression de la copie iCloud se propage aux autres appareils synchronisés.
         if propagateToICloud, SyncSettings.isEnabled, manager.isSyncedToICloud, let id {
@@ -451,6 +481,10 @@ public enum TunnelController {
     /// Rapproche les tunnels locaux et leurs copies CloudKit. Ne fait rien si la synchronisation est désactivée.
     public static func syncWithICloud() async {
         guard SyncSettings.isEnabled else { return }
+        await TunnelWriteLock.shared.run { await syncWithICloudUnlocked() }
+    }
+
+    private static func syncWithICloudUnlocked() async {
         do {
             let managers = try await loadManagers()
             let local: [LocalTunnelState] = managers.compactMap { manager in
@@ -503,15 +537,16 @@ public enum TunnelController {
         case .upload(let tunnel):
             guard let existing = manager(tunnel.id) else { return }
             let payload = try TunnelPayload.parse(kind: tunnel.kind, storedText: tunnel.configuration)
-            try await save(payload, name: tunnel.name, existing: existing, modifiedAt: tunnel.modifiedAt)
+            try await saveUnlocked(payload, name: tunnel.name, existing: existing, id: nil,
+                                   modifiedAt: tunnel.modifiedAt, fromICloud: false)
         case .createLocal(let tunnel), .updateLocal(let tunnel):
             let payload = try TunnelPayload.parse(kind: tunnel.kind, storedText: tunnel.configuration)
-            try await save(payload, name: tunnel.name, existing: manager(tunnel.id),
-                           id: tunnel.id, modifiedAt: tunnel.modifiedAt, fromICloud: true)
+            try await saveUnlocked(payload, name: tunnel.name, existing: manager(tunnel.id),
+                                   id: tunnel.id, modifiedAt: tunnel.modifiedAt, fromICloud: true)
         case .deleteLocal(let id):
             guard let existing = manager(id) else { return }
             LogStore.shared.log("Tunnel « \(existing.localizedDescription ?? "?") » supprimé sur un autre appareil.", source: "icloud")
-            try await remove(existing, propagateToICloud: false)
+            try await removeUnlocked(existing, propagateToICloud: false)
         case .markSynced(let id):
             guard let existing = manager(id), let proto = existing.protocolConfiguration as? NETunnelProviderProtocol else { return }
             proto.providerConfiguration?[ProviderKey.synced] = true
