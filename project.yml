@@ -1,0 +1,390 @@
+name: Tunely
+
+options:
+  bundleIdPrefix: fr.antho88.tunely
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "26.0"
+  developmentLanguage: fr
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+
+packages:
+  WireGuardKit:
+    # Copie locale de wireguard-apple (voir Vendor/wireguard-apple/Package.swift).
+    path: Vendor/wireguard-apple
+  TunelyPartout:
+    # Partout (OpenVPN, GPLv3), version figée (voir Vendor/TunelyPartout/Package.swift).
+    path: Vendor/TunelyPartout
+
+targets:
+  # MARK: - Application
+  Tunely:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tunely
+      - path: Shared
+      - path: OpenVPNShared
+    dependencies:
+      - target: TunelyKit
+      - target: WireGuardTunnel
+      - target: OpenVPNTunnel
+      - target: TunelyWidgets
+      # Valide les .ovpn à l'import et embarque le framework natif de Partout pour l'extension.
+      - package: TunelyPartout
+    info:
+      path: Tunely/Info.plist
+      properties:
+        CFBundleDisplayName: Tunely
+        CFBundleDevelopmentRegion: fr
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSCameraUsageDescription: L'appareil photo sert uniquement à scanner le QR code d'une configuration WireGuard.
+        UILaunchScreen: {}
+        LSSupportsOpeningDocumentsInPlace: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Configuration WireGuard
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.wireguard.config.quick]
+          - CFBundleTypeName: Configuration OpenVPN
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.openvpn.formats.ovpn]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.wireguard.config.quick
+            UTTypeDescription: Configuration WireGuard
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [conf]
+          - UTTypeIdentifier: net.openvpn.formats.ovpn
+            UTTypeDescription: Configuration OpenVPN
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [ovpn]
+    entitlements:
+      path: Tunely/Tunely.entitlements
+      properties:
+        # Synchronisation optionnelle (CloudKit, base privée, champs chiffrés).
+        com.apple.developer.icloud-container-identifiers: [iCloud.fr.antho88.tunely]
+        com.apple.developer.icloud-services: [CloudKit]
+        # Lecture du SSID actuel (« Ajouter le réseau actuel » dans l'activation à la demande).
+        com.apple.developer.networking.wifi-info: true
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  # MARK: - Framework partagé
+  TunelyKit:
+    type: framework
+    # Même framework pour l'app iOS et l'app macOS.
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: TunelyKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.kit
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+
+  # MARK: - Extension tunnel WireGuard
+  WireGuardTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WireGuardTunnel
+    dependencies:
+      - target: TunelyKit
+        embed: false
+      - package: WireGuardKit
+      - target: WireGuardGoBridge
+    info:
+      path: WireGuardTunnel/Info.plist
+      properties:
+        CFBundleDisplayName: Tunely WireGuard
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    entitlements:
+      path: WireGuardTunnel/WireGuardTunnel.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.WireGuardTunnel
+
+  # MARK: - Extension tunnel OpenVPN (Partout)
+  OpenVPNTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: OpenVPNTunnel
+      - path: OpenVPNShared
+    dependencies:
+      - target: TunelyKit
+        embed: false
+      - package: TunelyPartout
+        embed: false
+    info:
+      path: OpenVPNTunnel/Info.plist
+      properties:
+        CFBundleDisplayName: Tunely OpenVPN
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    entitlements:
+      path: OpenVPNTunnel/OpenVPNTunnel.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.OpenVPNTunnel
+
+  # MARK: - Extension widget (tuiles du centre de contrôle)
+  TunelyWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TunelyWidgets
+      - path: Shared
+    dependencies:
+      - target: TunelyKit
+        embed: false
+    info:
+      path: TunelyWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Tunely
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: TunelyWidgets/TunelyWidgets.entitlements
+      properties:
+        # Lecture de l'état réel des tunnels (NETunnelProviderManager).
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.Widgets
+
+  # Compile wireguard-go (Go) en libwg-go.a, comme le prévoit wireguard-apple.
+  WireGuardGoBridge:
+    type: ""
+    platform: iOS
+    legacy:
+      toolPath: /usr/bin/make
+      # Xcode 27 ne transmet plus ces deux variables : sans elles, libwg-go.a cible la version du SDK au lieu d'iOS 18.
+      # GOOS_iphonesimulator : le Makefile d'origine ne connaît pas le Simulateur.
+      arguments: $(ACTION) DEPLOYMENT_TARGET_CLANG_FLAG_NAME=$(TUNELY_MIN_VERSION_FLAG) DEPLOYMENT_TARGET_CLANG_ENV_NAME=IPHONEOS_DEPLOYMENT_TARGET GOOS_iphonesimulator=ios
+      passSettings: true
+      workingDirectory: $(SRCROOT)/Vendor/wireguard-apple/Sources/WireGuardKitGo
+    settings:
+      base:
+        SDKROOT: iphoneos
+        SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+        TUNELY_MIN_VERSION_FLAG: miphoneos-version-min
+        TUNELY_MIN_VERSION_FLAG[sdk=iphonesimulator*]: mios-simulator-version-min
+        ARCHS[sdk=iphonesimulator*]: arm64
+
+  # MARK: - Application macOS (fenêtre + menu de la barre des menus)
+  TunelyMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Tunely
+        excludes: [Info.plist, Tunely.entitlements]
+      - path: Shared
+      - path: OpenVPNShared
+    dependencies:
+      - target: TunelyKit
+      - target: WireGuardTunnelMac
+      - target: OpenVPNTunnelMac
+      - package: TunelyPartout
+    info:
+      path: Mac/Tunely-Info.plist
+      properties:
+        CFBundleDisplayName: Tunely
+        CFBundleName: Tunely
+        CFBundleDevelopmentRegion: fr
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        LSApplicationCategoryType: public.app-category.utilities
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Configuration WireGuard
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.wireguard.config.quick]
+          - CFBundleTypeName: Configuration OpenVPN
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [net.openvpn.formats.ovpn]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.wireguard.config.quick
+            UTTypeDescription: Configuration WireGuard
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [conf]
+          - UTTypeIdentifier: net.openvpn.formats.ovpn
+            UTTypeDescription: Configuration OpenVPN
+            UTTypeConformsTo: [public.text]
+            UTTypeTagSpecification:
+              public.filename-extension: [ovpn]
+    entitlements:
+      path: Mac/Tunely.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        # Import (panneau Ouvrir) et export (panneau Enregistrer) des configurations.
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.developer.icloud-container-identifiers: [iCloud.fr.antho88.tunely]
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_NAME: Tunely
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_HARDENED_RUNTIME: YES
+
+  WireGuardTunnelMac:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: WireGuardTunnel
+        excludes: [Info.plist, WireGuardTunnel.entitlements]
+    dependencies:
+      - target: TunelyKit
+        embed: false
+      - package: WireGuardKit
+      - target: WireGuardGoBridgeMac
+    info:
+      path: Mac/WireGuardTunnel-Info.plist
+      properties:
+        CFBundleDisplayName: Tunely WireGuard
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    entitlements:
+      path: Mac/WireGuardTunnel.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_NAME: WireGuardTunnel
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.WireGuardTunnel
+        ENABLE_HARDENED_RUNTIME: YES
+
+  OpenVPNTunnelMac:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: OpenVPNTunnel
+        excludes: [Info.plist, OpenVPNTunnel.entitlements]
+      - path: OpenVPNShared
+    dependencies:
+      - target: TunelyKit
+        embed: false
+      - package: TunelyPartout
+        embed: false
+    info:
+      path: Mac/OpenVPNTunnel-Info.plist
+      properties:
+        CFBundleDisplayName: Tunely OpenVPN
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    entitlements:
+      path: Mac/OpenVPNTunnel.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [group.fr.antho88.tunely]
+        keychain-access-groups: [$(AppIdentifierPrefix)fr.antho88.tunely.shared]
+    settings:
+      base:
+        PRODUCT_NAME: OpenVPNTunnel
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.OpenVPNTunnel
+        ENABLE_HARDENED_RUNTIME: YES
+
+  WireGuardGoBridgeMac:
+    type: ""
+    platform: macOS
+    legacy:
+      toolPath: /usr/bin/make
+      arguments: $(ACTION) DEPLOYMENT_TARGET_CLANG_FLAG_NAME=mmacosx-version-min DEPLOYMENT_TARGET_CLANG_ENV_NAME=MACOSX_DEPLOYMENT_TARGET
+      passSettings: true
+      workingDirectory: $(SRCROOT)/Vendor/wireguard-apple/Sources/WireGuardKitGo
+    settings:
+      base:
+        SDKROOT: macosx
+
+  # MARK: - Tests
+  TunelyKitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TunelyKitTests
+    dependencies:
+      - target: TunelyKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.antho88.tunely.kit-tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  TunelyMac:
+    build:
+      targets:
+        TunelyMac: all
+  Tunely:
+    build:
+      targets:
+        Tunely: all
+    test:
+      targets:
+        - TunelyKitTests
+  TunelyKit:
+    build:
+      targets:
+        TunelyKit: all
+    test:
+      targets:
+        - TunelyKitTests

@@ -1,0 +1,16 @@
+.DS_Store
+build/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcworkspace/xcuserdata/
+# Le projet Xcode est généré par XcodeGen (project.yml).
+Tunely.xcodeproj/
+# Ne jamais versionner de vraies configurations VPN.
+*.conf
+*.ovpn
+Screenshots/
+# Cache Xcode créé par xcodebuild
+27.2-27B52/
+# Images disque générées (DMG)
+dist/
