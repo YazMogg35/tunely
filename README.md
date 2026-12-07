@@ -12,6 +12,14 @@
 
 Tunely connecte l'appareil à **vos propres serveurs** WireGuard et OpenVPN. Il ne fournit aucun serveur ni service VPN, ne collecte aucune donnée et ne contient ni publicité ni suivi.
 
+<p align="center">
+  <img src="docs/images/capture-liste.jpg" alt="Liste des tunnels" width="250">
+  <img src="docs/images/capture-detail.jpg" alt="Détail d'un tunnel connecté" width="250">
+  <img src="docs/images/capture-options.jpg" alt="Configuration et actions d'un tunnel" width="250">
+</p>
+
+<p align="center"><sub>Captures réalisées avec des tunnels fictifs.</sub></p>
+
 ## À quoi sert l'app
 
 - Importer un tunnel depuis un fichier `.conf` ou `.ovpn`, un QR code, ou en collant la configuration.
