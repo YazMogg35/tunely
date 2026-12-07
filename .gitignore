@@ -14,3 +14,12 @@ Screenshots/
 27.2-27B52/
 # Images disque générées (DMG)
 dist/
+# Documents de publication (fiche, captures, déclarations) : hors du dépôt.
+AppStore/
+# Certificats, clés et profils de signature.
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.xcarchive
