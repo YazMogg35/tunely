@@ -234,6 +234,7 @@ targets:
     info:
       path: Mac/Tunely-Info.plist
       properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Tunely
         CFBundleName: Tunely
         CFBundleDevelopmentRegion: fr
@@ -293,6 +294,7 @@ targets:
     info:
       path: Mac/WireGuardTunnel-Info.plist
       properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Tunely WireGuard
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
@@ -328,6 +330,7 @@ targets:
     info:
       path: Mac/OpenVPNTunnel-Info.plist
       properties:
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: Tunely OpenVPN
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
