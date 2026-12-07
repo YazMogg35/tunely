@@ -1,6 +1,16 @@
-# Tunely
+<p align="center">
+  <img src="docs/images/logo.png" alt="Tunely" width="96">
+</p>
 
-Client VPN pour iPhone, iPad et Mac. Tunely connecte l'appareil à **vos propres serveurs** WireGuard et OpenVPN. Il ne fournit aucun serveur ni service VPN, ne collecte aucune donnée et ne contient ni publicité ni suivi.
+<h1 align="center">Tunely</h1>
+
+<p align="center">
+  Client VPN WireGuard et OpenVPN pour iPhone, iPad et Mac.
+</p>
+
+---
+
+Tunely connecte l'appareil à **vos propres serveurs** WireGuard et OpenVPN. Il ne fournit aucun serveur ni service VPN, ne collecte aucune donnée et ne contient ni publicité ni suivi.
 
 ## À quoi sert l'app
 
